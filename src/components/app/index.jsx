@@ -1,22 +1,69 @@
-import { useState } from "react";
+// libraries
+import { useEffect, useRef, useState } from "react";
+
+// utils
 import { factorial } from "../../utils";
+
+// styles
 import styles from "./styles.module.css";
 
 const App = () => {
   // States
-  const [number, setNumber] = useState(0); // ok
-  const [numbersList, setNumbersList] = useState([]); // ok
+  const [number, setNumber] = useState(0); // number
+  const [numbersList, setNumbersList] = useState([]); // {number : number , result : number}[]
 
-  // Callbacks
+  // refs
+  const worker = useRef();
+
   const addNumberList = () => {
-    // no need for callback for this task
     const numberToAdd = +number;
-    if (typeof numberToAdd == "number" && Number.isFinite(numberToAdd)) {
-      // extra safety
-      setNumbersList((prevState) => [...prevState, numberToAdd]); // ok
-      setNumber("");
+    if (
+      worker.current &&
+      typeof numberToAdd == "number" &&
+      Number.isFinite(numberToAdd)
+    ) {
+      const foundedCalc = numbersList.find(
+        (item) => item.number === numberToAdd
+      );
+      if (!foundedCalc) {
+        setNumbersList((prevState) => {
+          return [...prevState, { number: numberToAdd, result: null }];
+        }); // ok
+        worker.current.postMessage(numberToAdd);
+        setNumber("");
+      }
     }
   };
+
+  // set result after worker did it's job.
+  const setCalc = (calculatedObj) => {
+    setNumbersList((prev) => {
+      const newCalc = prev.map((item) => {
+        if (item.number === calculatedObj.number) {
+          return { number: item.number, result: calculatedObj.result };
+        }
+        return item;
+      });
+      return newCalc;
+    });
+  };
+
+  // woker initiate
+  useEffect(() => {
+    const myWorker = new Worker(new URL("../../worker.js", import.meta.url), {
+      type: "module",
+    });
+
+    myWorker.onmessage = (event) => {
+      setCalc(event.data);
+    };
+
+    worker.current = myWorker;
+
+    return () => {
+      myWorker.terminate();
+    };
+  }, []);
 
   return (
     <div>
@@ -38,26 +85,21 @@ const App = () => {
       <hr />
       <h2>Output</h2>
       <ul>
-        {numbersList.map(
-          (
-            num,
-            index // key should be unique. we can use index or generate unique key using num and sth like time
-          ) => (
-            <li key={index} className={styles.listItem}>
-              <strong>Result of {num}! is:</strong>
-              <br />
-              <code>{factorial(num).slice(0, 200)}...</code>
-              <button
-                className={styles.smallButton}
-                onClick={() => {
-                  navigator.clipboard.writeText(factorial(num));
-                }}
-              >
-                Copy
-              </button>
-            </li>
-          )
-        )}
+        {numbersList.map((calc, index) => (
+          <li key={index} className={styles.listItem}>
+            <strong>Result of {calc.number}! is:</strong>
+            <br />
+            <code>{calc.result ?? "Loading...."}</code>
+            <button
+              className={styles.smallButton}
+              onClick={() => {
+                navigator.clipboard.writeText(factorial(calc.result));
+              }}
+            >
+              Copy
+            </button>
+          </li>
+        ))}
       </ul>
     </div>
   );
